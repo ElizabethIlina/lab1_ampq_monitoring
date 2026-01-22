@@ -1,0 +1,74 @@
+services:
+  rabbitmq:
+    image: rabbitmq:3-management
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: user
+      RABBITMQ_DEFAULT_PASS: password
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  features:
+    build: ./features
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USER: user
+      RABBITMQ_PASSWORD: password
+      FEATURES_QUEUE: X
+      YTRUE_QUEUE: y_true
+      SLEEP_SECONDS: "10"
+    restart: unless-stopped
+
+  model:
+    build: ./model
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USER: user
+      RABBITMQ_PASSWORD: password
+      FEATURES_QUEUE: X
+      YPRED_QUEUE: y_pred
+    restart: unless-stopped
+
+  metric:
+    build: ./metric
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USER: user
+      RABBITMQ_PASSWORD: password
+      YTRUE_QUEUE: y_true
+      YPRED_QUEUE: y_pred
+      LOG_PATH: logs/metric_log.csv
+    volumes:
+      - ./logs:/app/logs
+    restart: unless-stopped
+
+  plot:
+    build: ./plot
+    depends_on:
+      metric:
+        condition: service_started
+    environment:
+      LOG_PATH: logs/metric_log.csv
+      OUT_PATH: logs/error_distribution.png
+      PLOT_INTERVAL_SECONDS: "15"
+    volumes:
+      - ./logs:/app/logs
+    restart: unless-stopped
